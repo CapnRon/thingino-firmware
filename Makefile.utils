@@ -154,6 +154,7 @@ $(FIRMWARE_BIN_FULL): $(U_BOOT_BIN) $(KERNEL_BIN) $(ROOTFS_BIN) $(UB_ENV_BIN)
 	@echo "NAND image: $@ (boot @ 0x0, ubi @ 0x100000)"
 
 else
+ifneq ($(BR2_THINGINO_BOOT_ZRT),y)
 # SFC (SPI flash) firmware image
 $(FIRMWARE_BIN_FULL): $(U_BOOT_BIN) $(UB_ENV_BIN) $(DATA_BIN) $(KERNEL_BIN) $(ROOTFS_BIN)
 	@$(TEAL) "$@"
@@ -176,6 +177,8 @@ $(FIRMWARE_BIN_FULL): $(U_BOOT_BIN) $(UB_ENV_BIN) $(DATA_BIN) $(KERNEL_BIN) $(RO
 	  dd if=$(DATA_BIN) bs=$(DATA_BIN_SIZE) seek=$(DATA_OFFSET)B count=1 of=$@ conv=notrunc status=none; \
 	fi
 endif
+
+endif # !BR2_THINGINO_BOOT_ZRT
 
 # create data partition image (merged config + extras, single overlay)
 $(DATA_BIN): $(ROOTFS_BIN) $(U_BOOT_BIN)

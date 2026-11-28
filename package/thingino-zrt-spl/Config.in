@@ -1,0 +1,25 @@
+config BR2_PACKAGE_THINGINO_ZRT_SPL
+	bool "ZRT factory SPL blob"
+	depends on BR2_THINGINO_BOOT_ZRT
+	help
+	  Installs the device's factory Zeratul SPL (256 KiB) as images/zrt-spl.bin.
+	  The SPL is proprietary and supplied by the builder.
+
+config BR2_PACKAGE_THINGINO_ZRT_SPL_FILE
+	string "Path to the factory SPL (256 KiB)"
+	depends on BR2_PACKAGE_THINGINO_ZRT_SPL
+
+config BR2_PACKAGE_THINGINO_ZRT_BASE_IMAGE
+	string "Base image for recovery/system/config slots (16 MiB)"
+	depends on BR2_THINGINO_BOOT_ZRT
+	help
+	  A full 16 MiB reference/factory image used as the base of the ZRT image.
+	  Its boot/tag/kernel/rootfs regions are replaced; recovery/common/system/
+	  config are kept.
+
+config BR2_PACKAGE_THINGINO_ZRT_LZMA_TOOL
+	string "Path to the SDK ingenic_hardlzma lzma tool"
+	depends on BR2_THINGINO_BOOT_ZRT
+	help
+	  The SDK host LZMA tool used to build rootfs.jzlzma (e.g.
+	  <sdk>/kernel/kernel/scripts/ingenic_hardlzma/lzma).

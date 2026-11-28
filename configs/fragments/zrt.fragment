@@ -1,0 +1,22 @@
+# ZRT boot-chain kernel deltas for T23 xburst1 (Thingino kernel, branch ingenic-t31)
+#
+# JZ_LZMA produces uImage.jzlzma (mkimage -C none + ingenic jz header), the only
+# image format the Zeratul SPL accepts.
+CONFIG_KERNEL_JZ_LZMA=y
+# CONFIG_KERNEL_GZIP is not set
+# CONFIG_KERNEL_LZMA is not set
+
+# The SPL decompresses the jz_lzma rootfs container to RAM and passes it as an
+# initramfs; the kernel core needs initrd/initramfs support enabled.
+CONFIG_BLK_DEV_INITRD=y
+
+# MMC stack MUST be modules loaded by S09mmc. With mmc_core built in, the image
+# panics in mmc_request_done (BadVA 0x20) at ~55 s on this SoC. As modules,
+# loaded in order (mmc_core -> jzmmc cd_gpio_pin=61 -> atbm), it is stable.
+CONFIG_MMC=m
+CONFIG_MMC_BLOCK=m
+CONFIG_JZMMC_V12=m
+
+# Buildroot-side boot chain selection (profile defconfig unsets U-Boot).
+BR2_THINGINO_BOOT_ZRT=y
+BR2_TARGET_ROOTFS_CPIO=y
