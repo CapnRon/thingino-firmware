@@ -1,0 +1,11 @@
+--- a/drivers/mmc/host/jzmmc_v12.c
++++ b/drivers/mmc/host/jzmmc_v12.c
+@@ -41,7 +41,7 @@
+ 
+ #define MAX_SEGS		128	/* max count of sg */
+ #define TIMEOUT_PERIOD		500	/* msc operation timeout detect period */
+-#define PIO_THRESHOLD		64	/* use pio mode if data length < PIO_THRESHOLD */
++#define PIO_THRESHOLD		0x7fffffff	/* ZRT test: force PIO (no SDMA/dma_map_sg) */
+ #define CLK_CTRL
+ #define IO_SAMPLE_PERIOD_MS	2000
+ 

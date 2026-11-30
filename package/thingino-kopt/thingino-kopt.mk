@@ -160,15 +160,17 @@ endef
 # any card can be automounted. NLS is modular for the same reason: vfat.ko
 # pulls the charsets in through its module dependencies.
 define THINGINO_KOPT_LINUX_CONFIG_FIXUPS_MMC_FS
-	$(call KCONFIG_SET_OPT,CONFIG_FAT_FS,m)
-	$(call KCONFIG_SET_OPT,CONFIG_VFAT_FS,m)
-	$(call KCONFIG_SET_OPT,CONFIG_FAT_DEFAULT_CODEPAGE,437)
-	$(call KCONFIG_SET_OPT,CONFIG_FAT_DEFAULT_IOCHARSET,"iso8859-1")
-	$(call KCONFIG_SET_OPT,CONFIG_NLS,m)
-	$(call KCONFIG_SET_OPT,CONFIG_NLS_CODEPAGE_437,m)
-	$(call KCONFIG_SET_OPT,CONFIG_NLS_ASCII,m)
-	$(call KCONFIG_SET_OPT,CONFIG_NLS_ISO8859_1,m)
-	$(call KCONFIG_SET_OPT,CONFIG_NLS_UTF8,m)
+# ZRT: match the Stage-1 working set - FAT/VFAT/NLS stay as the feat board had them
+# (FAT unset, NLS built-in), not the master's modular storage fixups.
+#	$(call KCONFIG_SET_OPT,CONFIG_FAT_FS,m)
+#	$(call KCONFIG_SET_OPT,CONFIG_VFAT_FS,m)
+#	$(call KCONFIG_SET_OPT,CONFIG_FAT_DEFAULT_CODEPAGE,437)
+#	$(call KCONFIG_SET_OPT,CONFIG_FAT_DEFAULT_IOCHARSET,"iso8859-1")
+#	$(call KCONFIG_SET_OPT,CONFIG_NLS,m)
+#	$(call KCONFIG_SET_OPT,CONFIG_NLS_CODEPAGE_437,m)
+#	$(call KCONFIG_SET_OPT,CONFIG_NLS_ASCII,m)
+#	$(call KCONFIG_SET_OPT,CONFIG_NLS_ISO8859_1,m)
+#	$(call KCONFIG_SET_OPT,CONFIG_NLS_UTF8,m)
 endef
 endif
 

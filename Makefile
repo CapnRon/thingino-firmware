@@ -559,5 +559,5 @@ include $(BR2_EXTERNAL)/Makefile.ota
 include $(BR2_EXTERNAL)/Makefile.utils
 
 ifeq ($(BR2_THINGINO_BOOT_ZRT),y)
-include $(BR2_EXTERNAL_THINGINO_PATH)/scripts/zrt/zrt.mk
+include $(BR2_EXTERNAL)/scripts/zrt/zrt.mk
 endif

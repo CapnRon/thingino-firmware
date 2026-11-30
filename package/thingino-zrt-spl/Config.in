@@ -23,3 +23,19 @@ config BR2_PACKAGE_THINGINO_ZRT_LZMA_TOOL
 	help
 	  The SDK host LZMA tool used to build rootfs.jzlzma (e.g.
 	  <sdk>/kernel/kernel/scripts/ingenic_hardlzma/lzma).
+
+config BR2_PACKAGE_THINGINO_ZRT_LZMA_LEVEL
+	int "jz_lzma compression level (1-9)"
+	default 1
+	depends on BR2_THINGINO_BOOT_ZRT
+	help
+	  1 = 64 KiB dictionary (SPL hardware profile proven so far);
+	  5/7 = larger dictionaries, better ratio, needs a boot test.
+
+config BR2_PACKAGE_THINGINO_ZRT_ATBM_STOCK
+	string "Path to the stock ATBM6461 .ko (vermagic-patched to the Thingino kernel)"
+	depends on BR2_THINGINO_BOOT_ZRT
+	help
+	  Replaces the wifi-atbm6461 package module at pack time. The stock unit
+	  driver (e.g. md5 65971e25 -> f7a55b6c pike-patched) is the ABI-verified
+	  pairing for the MCU; the package driver is not a drop-in.

@@ -1,0 +1,20 @@
+--- a/arch/mips/xburst/soc-t23/chip-t23/isvp/common/mmc.c
++++ b/arch/mips/xburst/soc-t23/chip-t23/isvp/common/mmc.c
+@@ -40,7 +40,7 @@
+ #else
+ 	 .removal  			= MANUAL,
+ 	 .sdio_clk			= 1,
+-	 .ocr_avail			= MMC_VDD_29_30 | MMC_VDD_30_31,
++	 .ocr_avail			= MMC_VDD_27_28 | MMC_VDD_28_29 | MMC_VDD_29_30 | MMC_VDD_30_31 | MMC_VDD_31_32 | MMC_VDD_32_33 | MMC_VDD_33_34 | MMC_VDD_34_35 | MMC_VDD_35_36,
+ 	 .capacity  			= MMC_CAP_4_BIT_DATA | MMC_CAP_SDIO_IRQ,
+ 	 .max_freq                       = CONFIG_MMC1_MAX_FREQ,
+ 	 .recovery_info			= NULL,
+@@ -81,7 +81,7 @@
+ #else
+ 	 .removal  			= MANUAL,
+ 	 .sdio_clk			= 1,
+-	 .ocr_avail			= MMC_VDD_29_30 | MMC_VDD_30_31,
++	 .ocr_avail			= MMC_VDD_27_28 | MMC_VDD_28_29 | MMC_VDD_29_30 | MMC_VDD_30_31 | MMC_VDD_31_32 | MMC_VDD_32_33 | MMC_VDD_33_34 | MMC_VDD_34_35 | MMC_VDD_35_36,
+ #ifdef CONFIG_JZMMC_V12_MMC1_FORCE_1BIT
+ 	 .capacity  			= MMC_CAP_SDIO_IRQ,
+ #else

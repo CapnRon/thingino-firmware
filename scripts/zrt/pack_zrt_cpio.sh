@@ -3,11 +3,13 @@
 #   [u32 comp_size LE][u32 0x27051956 LE][jz_lzma stream]
 #   pack_zrt_cpio.sh <rootfs.cpio> <out.jzlzma> [lzma-tool]
 set -eu
-CPIO=$1; OUT=$2
+CPIO=$1
+OUT=$2
 LZMA=${3:-${INGENIC_LZMA_TOOL:?set INGENIC_LZMA_TOOL}}
+LZMA_LEVEL=${ZRT_LZMA_LEVEL:-1}
 W=$(mktemp -d)
 cp "$CPIO" "$W/rootfs.cpio"
-( cd "$W" && "$LZMA" -z -k -f -1 rootfs.cpio )
+(cd "$W" && "$LZMA" -z -k -f -"$LZMA_LEVEL" rootfs.cpio)
 python3 - "$W/jz_lzma_out.bin" "$OUT" <<'PY'
 import struct, sys
 jz=open(sys.argv[1],'rb').read()
