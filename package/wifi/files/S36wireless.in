@@ -365,6 +365,14 @@ start() {
 		sleep 0.1
 	done
 
+	# ATBM6461: S09 runs the MCU WDT disable before the SDIO card exists, so
+	# re-run it here once /dev/atbm_ioctl is up.
+	if [ -x /usr/bin/z7682_disable_wdt ]; then
+		sleep 1
+		echo "ATBM6461: disabling MCU watchdog (post-SDIO)"
+		/usr/bin/z7682_disable_wdt
+	fi
+
 	if [ "$WIFI_BUS" = "1" ] && ! ip link show dev "$IFACE" >/dev/null 2>&1; then
 		echo "$WLAN_MODULE_NAME did not register $IFACE within ${wait_s}s" >&2
 		exit 1
