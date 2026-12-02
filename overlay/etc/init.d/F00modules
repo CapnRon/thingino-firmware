@@ -1,0 +1,38 @@
+#!/bin/sh
+# F00modules -- load the open ISP and sensor modules before F00raptor starts rvd.
+# The open tx-isp-t23 takes no module parameters (clocks are self-configured);
+# the vendor parameters in /etc/modules.d/20-isp must NOT be passed here.
+
+LOG=/var/log/boot-timing.log
+
+log() {
+	mkdir -p /var/log
+	awk '{printf "%.3f ", $1}' /proc/uptime >> "$LOG"
+	echo "f00modules: $*" >> "$LOG"
+}
+
+start() {
+	log "loading tx-isp-t23"
+	modprobe tx_isp_t23 2>/dev/null || true
+	log "loading sensor os02g10"
+	modprobe sensor_os02g10_t23 2>/dev/null || true
+	log "done"
+}
+
+case "$1" in
+	start)
+		start
+		;;
+	stop)
+		true
+		;;
+	restart)
+		start
+		;;
+	*)
+		echo "Usage: $0 {start|stop|restart}" >&2
+		exit 1
+		;;
+esac
+
+exit 0

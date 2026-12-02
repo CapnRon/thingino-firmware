@@ -33,7 +33,7 @@ $(ZRT_IMAGES)/rootfs.cpio: $(ZRT_INIT)
 	M=$(OUTPUT_DIR)/target/usr/lib/modules/$$KVER; \
 	keep=$$(cat $$KDIR/modules.order 2>/dev/null | xargs -n1 basename 2>/dev/null | tr '\n' ' '); \
 	for f in $$(find $$M -name '*.ko'); do b=$$(basename $$f); \
-		case " $$keep " in *" $$b "*) ;; *) case "$$f" in *"/extra/"*) ;; *) rm -f $$f; echo "zrt: removed stale module $$b";; esac;; esac; done; \
+		case " $$keep " in *" $$b "*) ;; *) case "$$f" in *"/extra/"*|*"/ingenic/"*) ;; *) rm -f $$f; echo "zrt: removed stale module $$b";; esac;; esac; done; \
 	/sbin/depmod -b $(OUTPUT_DIR)/target -F $$KDIR/System.map $$KVER 2>&1 | tail -2 || true; \
 	echo "zrt: modules synced"
 	@STAGE=$(OUTPUT_DIR)/mininit; rm -rf $$STAGE; \
