@@ -16,8 +16,8 @@ GEN=$1
 BASE_IN=$2
 OUT=$3
 ENV=${4:-senv;[HW];init_vw=1920;init_vh=1080;nrvbs=1;[IR];ir_mode=auto;ir_led=auto;[AUDIO];mic=on;[VIDEO];antiflicker=2;flip=off;[IVS];sense=3;clip_length=10;retrigger_time=30;[IOT];ZONE=Asia/Hong_Kong;TZ=HKT-8;fac=0;[DEV];device_type=4;[PMODE];pmode=1;eenv;}
-CMDLINE=${5:-console=ttyS1,115200n8 mem=36M@0x0 rmem=28M@0x2400000 root=/dev/ram0 rw rdinit=/linuxrc mtdparts=jz_sfc:256K(boot),352K(tag),2560K(kernel),5M(rootfs),2560K(recovery),672K(common),4M(system),768K(config),16M@0(all) lpj=6955008 quiet}
-BOOTINFO=${6:-kernel=2560K@0x98000 rootfs=5M@0x318000}
+CMDLINE=${5:-console=ttyS1,115200n8 mem=36M@0x0 rmem=28M@0x2400000 root=/dev/ram0 rw rdinit=/init mtdparts=jz_sfc:256K(boot),352K(tag),2560K(kernel),1056K(rootfs),6144K(system),6016K(data),16M@0(all) lpj=6955008 quiet}
+BOOTINFO=${6:-kernel=2560K@0x98000 rootfs=1056K@0x318000}
 BASE=$BASE_IN
 if [ "$(stat -c%s "$BASE_IN")" -ne 360448 ]; then
 	BASE=$(mktemp)
@@ -25,5 +25,22 @@ if [ "$(stat -c%s "$BASE_IN")" -ne 360448 ]; then
 fi
 cp -f "$BASE" "$OUT"
 "$GEN" --update --tag_path "$OUT" --cmdline "$CMDLINE" --env "$ENV" --bootinfo "$BOOTINFO" >/dev/null
+
+# --update only rewrites the primary info segment (and the backup fwinfo),
+# leaving the backup CMDL/ENVI/BTIF/USR0 stale, which the SPL reports as
+# "Invalid tag head".  Mirror the primary info exactly as --create does:
+# copy [SEGMENT_SIZE, HALF_TAG_SIZE) to [HALF_TAG_SIZE, ...).
+python3 - "$OUT" <<'PY'
+import sys
+p = sys.argv[1]
+b = bytearray(open(p, "rb").read())
+SEGMENT_SIZE, HALF_TAG_SIZE = 4 * 1024, 32 * 1024
+if len(b) != 360448:
+    sys.exit(f"unexpected tag size {len(b)}")
+b[HALF_TAG_SIZE:HALF_TAG_SIZE + (HALF_TAG_SIZE - SEGMENT_SIZE)] = \
+    b[SEGMENT_SIZE:SEGMENT_SIZE + (HALF_TAG_SIZE - SEGMENT_SIZE)]
+open(p, "wb").write(b)
+PY
+
 echo "wrote $OUT"
 sha256sum "$OUT"

@@ -14,11 +14,14 @@ ZRT_MODVER = $(shell ls $(OUTPUT_DIR)/target/usr/lib/modules/ 2>/dev/null | head
 ZRT_TAG        := $(ZRT_IMAGES)/zrt-tag.bin
 ZRT_ROOTFS     := $(ZRT_IMAGES)/rootfs.jzlzma
 ZRT_KERNEL     := $(ZRT_IMAGES)/uImage
+ZRT_SYSTEM     := $(ZRT_IMAGES)/system.squashfs
+ZRT_SYSTEM_MAX := 6291456  # 6144 KiB system slot
+ZRT_INIT       := $(BR2_EXTERNAL)/scripts/zrt/zrt-init.sh
 
 # the initrd container replaces the squashfs rootfs
 ROOTFS_BIN := $(ZRT_ROOTFS)
 
-$(ZRT_IMAGES)/rootfs.cpio:
+$(ZRT_IMAGES)/rootfs.cpio: $(ZRT_INIT)
 	$(call thingino_run_build,$(BR2_MAKE) $(BR2_MAKE_JOBS) target-finalize)
 	find $(OUTPUT_DIR)/target -name '*make\[2\]*' -exec rm -rf {} + 2>/dev/null || true
 	@KVER=$$(ls $(OUTPUT_DIR)/target/usr/lib/modules/ | head -1); \
@@ -33,18 +36,40 @@ $(ZRT_IMAGES)/rootfs.cpio:
 		case " $$keep " in *" $$b "*) ;; *) case "$$f" in *"/extra/"*) ;; *) rm -f $$f; echo "zrt: removed stale module $$b";; esac;; esac; done; \
 	/sbin/depmod -b $(OUTPUT_DIR)/target -F $$KDIR/System.map $$KVER 2>&1 | tail -2 || true; \
 	echo "zrt: modules synced"
-	cd $(OUTPUT_DIR)/target && find . \
-		\( -path './usr/lib/modules/*/ingenic' -o -name 'wpa_supplicant' -o -name 'wpa_cli' \
-		   -o -name 'libnl-*.so*' -o -name 'libcurl.so*' \) -prune -o -print0 \
-		| cpio --null -o -H newc --quiet > $@
+	@STAGE=$(OUTPUT_DIR)/mininit; rm -rf $$STAGE; \
+	mkdir -p $$STAGE/bin $$STAGE/sbin $$STAGE/lib $$STAGE/dev $$STAGE/proc $$STAGE/sys $$STAGE/mnt; \
+	cp -f $(OUTPUT_DIR)/target/bin/busybox $$STAGE/bin/busybox; \
+	cp -f $(OUTPUT_DIR)/target/lib/ld-uClibc-*.so $(OUTPUT_DIR)/target/lib/libuClibc-*.so $$STAGE/lib/; \
+	LIBC=$$(basename $$(ls $(OUTPUT_DIR)/target/lib/libuClibc-*.so | head -1)); \
+	LOADER=$$(basename $$(ls $(OUTPUT_DIR)/target/lib/ld-uClibc-*.so | head -1)); \
+	ln -sf $$LIBC $$STAGE/lib/libc.so.0; \
+	ln -sf $$LOADER $$STAGE/lib/ld-uClibc.so.0; \
+	for a in sh mount umount mkdir rm mv cat awk sed grep dmesg sleep ln ls dd od hexdump head tail wc cmp; do ln -sf busybox $$STAGE/bin/$$a; done; \
+	for a in pivot_root mountpoint flash_eraseall switch_root; do ln -sf ../bin/busybox $$STAGE/sbin/$$a; done; \
+	cp -f $(ZRT_INIT) $$STAGE/init; chmod 0755 $$STAGE/init; \
+	mknod $$STAGE/dev/console c 5 1; mknod $$STAGE/dev/null c 1 3; \
+	cd $$STAGE && find . -print0 | cpio --null -o -H newc --quiet > $(ZRT_IMAGES)/rootfs.cpio; \
+	echo "zrt: minimal initramfs $$(stat -c%s $(ZRT_IMAGES)/rootfs.cpio) bytes"
 
-$(ZRT_TAG): $(ZRT_IMAGES)/rootfs.cpio
+$(ZRT_TAG): $(ZRT_IMAGES)/rootfs.cpio $(BR2_EXTERNAL)/scripts/zrt/make_zrt_tag.sh
 	$(BR2_EXTERNAL)/scripts/zrt/make_zrt_tag.sh '$(ZRT_TAG_GENERATOR)' '$(ZRT_TAG_BASE)' $@
 
 $(ZRT_ROOTFS): $(ZRT_IMAGES)/rootfs.cpio
 	INGENIC_LZMA_TOOL=$(ZRT_LZMA_TOOL) ZRT_LZMA_LEVEL=$(ZRT_LZMA_LEVEL) $(BR2_EXTERNAL)/scripts/zrt/pack_zrt_cpio.sh $< $@
 
-$(FIRMWARE_BIN_FULL): $(ZRT_BASE_IMAGE) $(ZRT_TAG) $(ZRT_KERNEL) $(ZRT_ROOTFS)
+# The system squashfs holds the full target (all userspace, including the
+# pieces pruned from the initramfs). Mounted read-only and overlaid with data.
+$(ZRT_SYSTEM): $(ZRT_IMAGES)/rootfs.cpio
+	$(call thingino_run_build,$(BR2_MAKE) $(BR2_MAKE_JOBS) host-squashfs)
+	@MKSQ=$$(for p in $(OUTPUT_DIR)/per-package/host-squashfs/host/bin/mksquashfs $(HOST_DIR)/bin/mksquashfs; do \
+		[ -x "$$p" ] && { echo "$$p"; break; }; done); \
+	[ -n "$$MKSQ" ] || { echo "zrt: mksquashfs not found" >&2; exit 1; }; \
+	$$MKSQ $(OUTPUT_DIR)/target $@ -comp xz -b 131072 -noappend -all-root -quiet
+	@sz=$$(stat -c%s $@); echo "zrt: system.squashfs $$sz bytes (max $(ZRT_SYSTEM_MAX))"; \
+		if [ $$sz -gt $(ZRT_SYSTEM_MAX) ]; then \
+			echo "zrt: system.squashfs too large for its slot" >&2; exit 1; fi
+
+$(FIRMWARE_BIN_FULL): $(ZRT_BASE_IMAGE) $(ZRT_TAG) $(ZRT_KERNEL) $(ZRT_ROOTFS) $(ZRT_SYSTEM) $(BR2_EXTERNAL)/scripts/zrt/assemble_zrt_image.sh
 	@cd $(OUTPUT_DIR)/build/linux-* && sh ./scripts/ingenic_hardlzma/ingenic_mkinfo.sh arch/mips/boot/uImage.jzlzma && cp -f arch/mips/boot/uImage.jzlzma $(ZRT_KERNEL) && echo "zrt: kernel comp=$$(od -An -tx1 -j31 -N1 $(ZRT_KERNEL) | tr -d ' ')"
 	$(BR2_EXTERNAL)/scripts/zrt/assemble_zrt_image.sh \
-		$(ZRT_BASE_IMAGE) $(ZRT_TAG) $(ZRT_KERNEL) $(ZRT_ROOTFS) $@
+		$(ZRT_BASE_IMAGE) $(ZRT_TAG) $(ZRT_KERNEL) $(ZRT_ROOTFS) $(ZRT_SYSTEM) $@

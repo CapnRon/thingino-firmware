@@ -1,0 +1,46 @@
+diff -ruN a/drivers/mtd/devices/jz_sfc.c b/drivers/mtd/devices/jz_sfc.c
+--- a/drivers/mtd/devices/jz_sfc.c	2026-11-22 14:45:13.000000000 +0800
++++ b/drivers/mtd/devices/jz_sfc.c	2026-12-02 11:18:59.483297755 +0800
+@@ -527,10 +527,12 @@
+ 
+ 	sfc_transfer_mode(flash, SLAVE_MODE);
+ 
+-	if(flash->src_clk >= 100000000){
+-//		printk("############## the cpm = %x\n",*(volatile unsigned int*)(0xb0000074));
+-		sfc_smp_delay(flash,DEV_CONF_HALF_CYCLE_DELAY);
+-	}
++	/*
++	 * The vendor SPL runs the SFC with a half-cycle sample delay.  At the
++	 * 50 MHz ZRT clock the >=100 MHz guard skipped it, sampling every read
++	 * one bit early (e.g. "hsqs" reads 34 39 38 39).  Apply unconditionally.
++	 */
++	sfc_smp_delay(flash, DEV_CONF_HALF_CYCLE_DELAY);
+ 
+ 	flash->swap_buf = kmalloc(SWAP_BUF_SIZE + PAGE_SIZE,GFP_KERNEL);
+ 	if(flash->swap_buf == NULL){
+@@ -1076,6 +1078,25 @@
+ 		}
+ 	}
+ 
++	/*
++	 * The SPL can leave the SFC in a state where the flash ID reads one bit
++	 * right-shifted (0xef4018 -> 0x77a00c).  Retry with the bit restored so
++	 * the real part (WIN25Q128, 16 MiB) is matched instead of the 8 MiB
++	 * board_info[0] fallback.
++	 */
++	if (i == flash->board_info_size) {
++		unsigned int id_shift = (id << 1) & 0xffffff;
++
++		for (i = 0; i < flash->board_info_size; i++) {
++			board_info = &flash->board_info[i];
++			if (board_info->id == id_shift) {
++				printk("the id code = %x (shifted), the flash name is %s\n",
++					id, board_info->name);
++				break;
++			}
++		}
++	}
++
+ 	if (i == flash->board_info_size) {
+ 		if ((id != 0)&&(id != 0xff)&&(quad_mode == 0)){
+ 			board_info = &flash->board_info[0];

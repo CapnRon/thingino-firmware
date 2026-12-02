@@ -1,0 +1,107 @@
+Fix the fast-ISP import for a clean (dirclean) build:
+
+- drop the tx-isp-t31 Kconfig source block (the T23 tree has no t31 dir,
+  olddefconfig aborts on it)
+- link arch/mips/xburst/lib/isp-t23/ via CONFIG_INGENIC_ISP_T23
+- provide rmem_base/rmem_size + the rmem= parser on soc-t23 (tx-isp-fast.c
+  and the frame channel use rmem_base for the NCU ring)
+- add the isp-t23 include path to the tx-isp-t23 driver
+- return the AE-table pointer as void* (GCC 15 treats int <- void* as an
+  error)
+
+diff -ruN a/arch/mips/Makefile b/arch/mips/Makefile
+--- a/arch/mips/Makefile	2026-12-02 11:43:01.665305642 +0800
++++ b/arch/mips/Makefile	2026-12-02 11:43:01.708519884 +0800
+@@ -179,6 +179,10 @@
+ libs-$(CONFIG_NAND)		+= arch/mips/xburst/lib/nand/
+ libs-$(CONFIG_NAND)		+= arch/mips/xburst/lib/ndd/
+ 
++ifeq ($(CONFIG_SOC_T23), y)
++	libs-$(CONFIG_INGENIC_ISP_T23)	+= arch/mips/xburst/lib/isp-t23/
++endif
++
+ #
+ # Kernel compression
+ #
+diff -ruN a/arch/mips/xburst/soc-t23/common/platform.c b/arch/mips/xburst/soc-t23/common/platform.c
+--- a/arch/mips/xburst/soc-t23/common/platform.c	2026-12-02 11:43:01.665954986 +0800
++++ b/arch/mips/xburst/soc-t23/common/platform.c	2026-12-02 11:43:01.709128050 +0800
+@@ -1041,6 +1041,31 @@
+ unsigned long ispmem_size = 0;
+ EXPORT_SYMBOL(ispmem_size);
+ 
++unsigned long rmem_base = 0;
++EXPORT_SYMBOL(rmem_base);
++
++unsigned long rmem_size = 0;
++EXPORT_SYMBOL(rmem_size);
++
++static int __init rmem_parse(char *str)
++{
++	char *retptr;
++
++	rmem_size = memparse(str, &retptr);
++	if(rmem_size < 0) {
++		rmem_size = 0;
++	}
++
++	if (*retptr == '@')
++		rmem_base = memparse(retptr + 1, NULL);
++
++	if(rmem_base < 0) {
++		printk("## no rmem! ##\n");
++	}
++	return 1;
++}
++__setup("rmem=", rmem_parse);
++
+ static int __init ispmem_parse(char *str)
+ {
+ 	char *retptr;
+diff -ruN a/drivers/media/platform/Kconfig b/drivers/media/platform/Kconfig
+--- a/drivers/media/platform/Kconfig	2026-12-02 11:43:01.691871354 +0800
++++ b/drivers/media/platform/Kconfig	2026-12-02 11:43:01.707911118 +0800
+@@ -65,9 +65,6 @@
+ source "drivers/media/platform/tx-isp/Kconfig"
+ endif #VIDEO_TX_ISP
+ 
+-if VIDEO_TX_ISP && SOC_T31
+-source "drivers/media/platform/tx-isp-t31/Kconfig"
+-endif
+ 
+ if VIDEO_TX_ISP && SOC_T23
+ source "drivers/media/platform/tx-isp-t23/Kconfig"
+diff -ruN a/drivers/media/platform/tx-isp-t23/Makefile b/drivers/media/platform/tx-isp-t23/Makefile
+--- a/drivers/media/platform/tx-isp-t23/Makefile	2026-12-02 11:43:01.704284425 +0800
++++ b/drivers/media/platform/tx-isp-t23/Makefile	2026-12-02 11:43:01.709715782 +0800
+@@ -1,4 +1,6 @@
+ # Makefile for tx-isp video driver
+ 
++ccflags-y += -I$(srctree)/arch/mips/xburst/lib/isp-t23/include
++
+ obj-$(CONFIG_VIDEO_TX_ISP) += tx-isp-t23-device.o
+ 
+diff -ruN a/drivers/media/platform/tx-isp-t23/tx-isp-t23-device.c b/drivers/media/platform/tx-isp-t23/tx-isp-t23-device.c
+--- a/drivers/media/platform/tx-isp-t23/tx-isp-t23-device.c	2026-12-02 11:43:01.704154153 +0800
++++ b/drivers/media/platform/tx-isp-t23/tx-isp-t23-device.c	2026-12-02 11:43:01.710262747 +0800
+@@ -533,7 +533,7 @@
+ 	return g_start_ae_table;
+ }
+ 
+-int get_sec_sensor_start_ae_table(void)
++void* get_sec_sensor_start_ae_table(void)
+ {
+ 	return g_sec_start_ae_table;
+ }
+diff -ruN a/drivers/media/platform/tx-isp-t23/tx-isp-t23-device-double.c b/drivers/media/platform/tx-isp-t23/tx-isp-t23-device-double.c
+--- a/drivers/media/platform/tx-isp-t23/tx-isp-t23-device-double.c	2026-12-02 11:43:01.704244194 +0800
++++ b/drivers/media/platform/tx-isp-t23/tx-isp-t23-device-double.c	2026-12-02 11:43:01.710834107 +0800
+@@ -536,7 +536,7 @@
+ 	return g_start_ae_table;
+ }
+ 
+-int get_sec_sensor_start_ae_table(void)
++void* get_sec_sensor_start_ae_table(void)
+ {
+ 	return g_sec_start_ae_table;
+ }

@@ -1,0 +1,18 @@
+Disable the kernel fast-start frame-channel priming so the Raptor IMP HAL can
+own the framesource buffers. The NCU buffer is still allocated; it is just not
+queued/streamed. Without this the app's first QBUF replaces the NCU buffer and
+the ISP never completes a frame (ring write_seq stays 0).
+
+--- a/arch/mips/xburst/lib/isp-t23/tx-isp-fast.c	2026-12-02 12:30:33.449563551 +0800
++++ b/arch/mips/xburst/lib/isp-t23/tx-isp-fast.c	2026-12-02 12:30:33.437626471 +0800
+@@ -112,6 +112,10 @@
+ 
+ static int frame_channel_fast_start(unsigned int addr)
+ {
++	/* ZRT: the Raptor IMP HAL owns the framesource buffers; priming the
++	 * kernel NCU buffer here makes the app's qbuf replace it and no frames
++	 * ever complete. Keep the fast-start allocation but do not stream it. */
++	return 0;
+ 	int ret = 0;
+ 	struct tx_isp_frame_channel *chan=NULL;
+ 	struct frame_image_format format;
