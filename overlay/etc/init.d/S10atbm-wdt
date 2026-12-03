@@ -1,0 +1,41 @@
+#!/bin/sh
+# S10atbm-wdt -- disable the ATBM6461 MCU watchdog once /dev/atbm_ioctl is
+# actually usable.
+#
+# The F00 early disable can run before atbm_core_probe() sets
+# init_done/hw_net_cfg_ok; the driver's open then fails and z7682_disable_wdt
+# still prints "success" (and exits 0), so the watchdog is never disabled and
+# the MCU lp_mgr resets the SoC (~15 s). Test the real open first, then
+# disable, retrying inside that window.
+
+LOG=/var/log/boot-timing.log
+log() { mkdir -p /var/log; awk '{printf "%.3f ", $1}' /proc/uptime >> "$LOG"; echo "s10atbm-wdt: $*" >> "$LOG"; }
+
+start() {
+	[ -x /usr/bin/z7682_disable_wdt ] || return 0
+	log start
+	(
+		n=0
+		while [ "$n" -lt 200 ]; do
+			if exec 9</dev/atbm_ioctl 2>/dev/null; then
+				exec 9<&-
+				if /usr/bin/z7682_disable_wdt 2>/dev/null; then
+					echo "ATBM6461: disable mcu wdt success (attempt $n)" >&2
+					log "wdt-disabled attempt=$n"
+					exit 0
+				fi
+			fi
+			n=$((n + 1))
+			sleep 0.2
+		done
+		echo "ATBM6461: disable mcu wdt FAILED" >&2
+		log "wdt-disable-failed"
+	) &
+}
+
+case "$1" in
+	start|restart) start ;;
+	stop) true ;;
+	*) echo "Usage: $0 {start|stop|restart}" >&2; exit 1 ;;
+esac
+exit 0
