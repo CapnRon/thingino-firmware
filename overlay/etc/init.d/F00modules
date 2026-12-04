@@ -1,7 +1,9 @@
 #!/bin/sh
-# F00modules -- load the open ISP and sensor modules before F00raptor starts rvd.
-# The open tx-isp-t23 takes no module parameters (clocks are self-configured);
-# the vendor parameters in /etc/modules.d/20-isp must NOT be passed here.
+# F00modules -- the open ISP, sensor and IQ are staged in the initramfs and
+# bound with fast_start=1 before the system squashfs.  This script only
+# verifies them, reloads a module that was loaded without fast_start, and
+# writes /proc/jz/fast-start as a fallback when the early work did not complete.
+# The vendor clock parameters in /etc/modules.d/20-isp must NOT be passed here.
 
 LOG=/var/log/boot-timing.log
 
@@ -12,11 +14,37 @@ log() {
 }
 
 start() {
-	log "loading tx-isp-t23"
-	modprobe tx_isp_t23 2>/dev/null || true
-	log "loading sensor os02g10"
-	modprobe sensor_os02g10_t23 2>/dev/null || true
-	log "done"
+	loaded_early=0
+	fast=$(cat /sys/module/tx_isp_t23/parameters/fast_start 2>/dev/null)
+
+	# If the early initramfs insmod did not happen, or loaded the ISP
+	# without fast_start, reload before rvd starts so the boot-time capture
+	# can still run with the system root's IQ visible.
+	if grep -q '^tx_isp_t23 ' /proc/modules && [ "$fast" != "1" ]; then
+		log "tx-isp loaded without fast_start; reloading"
+		echo "f00modules: reloading tx-isp with fast_start"
+		rmmod sensor_os02g10_t23 2>/dev/null || true
+		rmmod tx_isp_t23 2>/dev/null || true
+	elif [ "$fast" = "1" ]; then
+		loaded_early=1
+	fi
+	if ! grep -q '^tx_isp_t23 ' /proc/modules; then
+		log "tx-isp missing; loading with fast_start"
+		echo "f00modules: loading tx-isp with fast_start"
+		modprobe tx_isp_t23 fast_start=1 sensor_session_reinit=0 2>/dev/null || \
+			log "tx-isp modprobe failed"
+		modprobe sensor_os02g10_t23 2>/dev/null || log "sensor modprobe failed"
+	fi
+
+	# A fast-start work scheduled before switch_root can fail to see the IQ;
+	# /proc/jz/fast-start re-runs it now that the system root is up.  Only do
+	# this for a module the initramfs already loaded, and skip it when that
+	# early work already completed.
+	if [ "$loaded_early" = "1" ] && [ -w /proc/jz/fast-start ] && \
+	   ! dmesg | grep -q 't23: fast-start done'; then
+		echo 1 > /proc/jz/fast-start 2>/dev/null && log "fast-start triggered"
+	fi
+	log "modules ready"
 }
 
 case "$1" in

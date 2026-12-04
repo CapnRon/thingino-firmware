@@ -15,6 +15,26 @@ mount -t proc proc /proc || die "mount /proc"
 mount -t sysfs sysfs /sys 2>/dev/null
 mount -t devtmpfs devtmpfs /dev 2>/dev/null
 
+# The SFC driver is a module (SDK form). As a built-in it probed at ~0.1 s,
+# before the clk framework was ready, so cgu_ssi could not be set and every
+# flash read came back bit-shifted. Load it here, before the mtd partitions
+# are needed.
+insmod /lib/modules/jz_sfc.ko 2>/dev/null || true
+
+# Early bring-up: the open ISP, the sensor and its IQ are all in the
+# initramfs, so the bind/fast-start does not wait for the system squashfs.
+mkdir -p /etc
+echo "zrt-init: early modules /lib/modules"
+ls -l /lib/modules/tx-isp-t23.ko 2>&1
+insmod /lib/modules/tx-isp-t23.ko fast_start=1 sensor_session_reinit=0 || \
+	echo "zrt-init: tx-isp insmod failed rc=$?"
+# The sensor module and its IQ are also in the initramfs: bind the sensor
+# here, before the system squashfs, so the fast-start work can run without
+# waiting for a filesystem mount.
+ls -l /lib/modules/sensor_os02g10_t23.ko /etc/sensor/os02g10-t23.bin 2>&1
+insmod /lib/modules/sensor_os02g10_t23.ko || \
+	echo "zrt-init: sensor insmod failed rc=$?"
+
 sysblk=$(awk -F: '/"system"/{print "mtdblock" substr($1,4)}' /proc/mtd)
 datblk=$(awk -F: '/"data"/{print "mtdblock" substr($1,4)}' /proc/mtd)
 datmtd=$(awk -F: '/"data"/{print $1}' /proc/mtd)
@@ -24,6 +44,14 @@ datmtd=$(awk -F: '/"data"/{print $1}' /proc/mtd)
 
 mkdir -p /system /overlay /mnt
 mount -t squashfs -o ro /dev/$sysblk /system || die "mount $sysblk (system)"
+
+# Fallback only: the sensor and IQ normally come from the initramfs above.
+if ! grep -q '^sensor_os02g10_t23 ' /proc/modules; then
+	ln -sfn /system/usr/share/sensor /etc/sensor
+	SENSMOD=/system/usr/lib/modules/3.10.14__isvp_pike_1.0__/ingenic/sensor_os02g10_t23.ko
+	ls -l "$SENSMOD" /etc/sensor/os02g10-t23.bin 2>&1
+	insmod "$SENSMOD" || echo "zrt-init: sensor insmod failed rc=$?"
+fi
 
 if ! mount -t jffs2 -o noatime /dev/$datblk /overlay 2>/dev/null; then
 	echo "zrt-init: formatting $datmtd (data)"
@@ -51,5 +79,7 @@ mount -o move /sys /mnt/sys 2>/dev/null
 mount -o move /dev /mnt/dev 2>/dev/null
 mount -o move /overlay /mnt/overlay || die "move /overlay"
 mount -o bind /mnt/overlay/root /mnt/overlay || die "bind /overlay"
+
+awk '{print "zrt-init: switch_root at", $1}' /mnt/proc/uptime
 
 exec switch_root /mnt /sbin/init

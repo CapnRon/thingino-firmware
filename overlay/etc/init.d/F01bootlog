@@ -1,0 +1,10 @@
+#!/bin/sh
+# Dump the fast-start evidence and boot timings to the console once rcF has
+# started the capture path.  The kernel console is quiet (loglevel=4), so the
+# driver's KERN_WARNING progress lines only exist in the ring buffer.
+
+echo "===== boot-timing ====="
+cat /var/log/boot-timing.log 2>/dev/null
+echo "===== fast-start dmesg ====="
+dmesg | grep -E 't23: (fast-start|sensor config|sensor bind|os02g10)' 2>/dev/null
+echo "===== bootlog end ====="

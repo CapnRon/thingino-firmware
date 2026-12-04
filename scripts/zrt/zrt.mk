@@ -15,7 +15,7 @@ ZRT_TAG        := $(ZRT_IMAGES)/zrt-tag.bin
 ZRT_ROOTFS     := $(ZRT_IMAGES)/rootfs.jzlzma
 ZRT_KERNEL     := $(ZRT_IMAGES)/uImage
 ZRT_SYSTEM     := $(ZRT_IMAGES)/system.squashfs
-ZRT_SYSTEM_MAX := 6291456  # 6144 KiB system slot
+ZRT_SYSTEM_MAX := 6160384  # 6016 KiB system slot
 ZRT_INIT       := $(BR2_EXTERNAL)/scripts/zrt/zrt-init.sh
 
 # the initrd container replaces the squashfs rootfs
@@ -37,14 +37,23 @@ $(ZRT_IMAGES)/rootfs.cpio: $(ZRT_INIT)
 	/sbin/depmod -b $(OUTPUT_DIR)/target -F $$KDIR/System.map $$KVER 2>&1 | tail -2 || true; \
 	echo "zrt: modules synced"
 	@STAGE=$(OUTPUT_DIR)/mininit; rm -rf $$STAGE; \
-	mkdir -p $$STAGE/bin $$STAGE/sbin $$STAGE/lib $$STAGE/dev $$STAGE/proc $$STAGE/sys $$STAGE/mnt; \
+	mkdir -p $$STAGE/bin $$STAGE/sbin $$STAGE/lib $$STAGE/dev $$STAGE/proc $$STAGE/sys $$STAGE/mnt $$STAGE/lib/modules; \
+	MOD=$$(find $(OUTPUT_DIR)/target -name jz_sfc.ko 2>/dev/null | head -1); \
+	if [ -n "$$MOD" ]; then cp -f $$MOD $$STAGE/lib/modules/ && echo "zrt: initramfs jz_sfc.ko $$MOD"; fi; \
+	for m in tx-isp-t23.ko sensor_os02g10_t23.ko; do \
+		f=$$(find $(OUTPUT_DIR)/target -name $$m 2>/dev/null | head -1); \
+		[ -n "$$f" ] && cp -f $$f $$STAGE/lib/modules/ && echo "zrt: initramfs $$m"; \
+	done; \
+	mkdir -p $$STAGE/etc/sensor; \
+	cp -f $(OUTPUT_DIR)/target/usr/share/sensor/os02g10-t23.bin $$STAGE/etc/sensor/ && \
+		echo "zrt: initramfs IQ os02g10-t23.bin"; \
 	cp -f $(OUTPUT_DIR)/target/bin/busybox $$STAGE/bin/busybox; \
 	cp -f $(OUTPUT_DIR)/target/lib/ld-uClibc-*.so $(OUTPUT_DIR)/target/lib/libuClibc-*.so $$STAGE/lib/; \
 	LIBC=$$(basename $$(ls $(OUTPUT_DIR)/target/lib/libuClibc-*.so | head -1)); \
 	LOADER=$$(basename $$(ls $(OUTPUT_DIR)/target/lib/ld-uClibc-*.so | head -1)); \
 	ln -sf $$LIBC $$STAGE/lib/libc.so.0; \
 	ln -sf $$LOADER $$STAGE/lib/ld-uClibc.so.0; \
-	for a in sh mount umount mkdir rm mv cat awk sed grep dmesg sleep ln ls dd od hexdump head tail wc cmp; do ln -sf busybox $$STAGE/bin/$$a; done; \
+	for a in sh mount umount mkdir rm mv cat awk sed grep dmesg sleep ln ls dd od hexdump head tail wc cmp insmod modprobe rmmod; do ln -sf busybox $$STAGE/bin/$$a; done; \
 	for a in pivot_root mountpoint flash_eraseall switch_root; do ln -sf ../bin/busybox $$STAGE/sbin/$$a; done; \
 	cp -f $(ZRT_INIT) $$STAGE/init; chmod 0755 $$STAGE/init; \
 	mknod $$STAGE/dev/console c 5 1; mknod $$STAGE/dev/null c 1 3; \
@@ -69,7 +78,21 @@ $(ZRT_SYSTEM): $(ZRT_IMAGES)/rootfs.cpio
 		if [ $$sz -gt $(ZRT_SYSTEM_MAX) ]; then \
 			echo "zrt: system.squashfs too large for its slot" >&2; exit 1; fi
 
-$(FIRMWARE_BIN_FULL): $(ZRT_BASE_IMAGE) $(ZRT_TAG) $(ZRT_KERNEL) $(ZRT_ROOTFS) $(ZRT_SYSTEM) $(BR2_EXTERNAL)/scripts/zrt/assemble_zrt_image.sh
+ZRT_BOOT_BLOB := $(BR2_EXTERNAL)/package/thingino-zrt-data/files/zrt-spl.bin
+
+$(ZRT_IMAGES)/zrt-spl.bin: $(ZRT_BOOT_BLOB)
+	install -D -m 0644 $< $@
+
+$(FIRMWARE_BIN_FULL): $(ZRT_IMAGES)/zrt-spl.bin $(ZRT_TAG) $(ZRT_KERNEL) $(ZRT_ROOTFS) $(ZRT_SYSTEM) $(BR2_EXTERNAL)/scripts/zrt/assemble_zrt_image.sh
 	@cd $(OUTPUT_DIR)/build/linux-* && sh ./scripts/ingenic_hardlzma/ingenic_mkinfo.sh arch/mips/boot/uImage.jzlzma && cp -f arch/mips/boot/uImage.jzlzma $(ZRT_KERNEL) && echo "zrt: kernel comp=$$(od -An -tx1 -j31 -N1 $(ZRT_KERNEL) | tr -d ' ')"
 	$(BR2_EXTERNAL)/scripts/zrt/assemble_zrt_image.sh \
-		$(ZRT_BASE_IMAGE) $(ZRT_TAG) $(ZRT_KERNEL) $(ZRT_ROOTFS) $(ZRT_SYSTEM) $@
+		$(ZRT_IMAGES)/zrt-spl.bin $(ZRT_TAG) $(ZRT_KERNEL) $(ZRT_ROOTFS) $(ZRT_SYSTEM) $@
+
+# The stock pack metadata assumes the standard U-Boot/env/rootfs partition
+# variables.  The ZRT aligned image has boot/tag/kernel/rootfs/system/data,
+# so keep pack successful and report the ZRT image instead of passing
+# mismatched positional arguments to save_partition_info.py.
+pack: $(FIRMWARE_BIN_FULL)
+	@echo "ZRT image: $(FIRMWARE_BIN_FULL)"
+	@md5sum $(FIRMWARE_BIN_FULL)
+	@sha256sum $(FIRMWARE_BIN_FULL)

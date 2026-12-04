@@ -2,7 +2,7 @@ config BR2_PACKAGE_THINGINO_ZRT_SPL
 	bool "ZRT factory SPL blob"
 	depends on BR2_THINGINO_BOOT_ZRT
 	help
-	  Installs the device's factory Zeratul SPL (256 KiB) as images/zrt-spl.bin.
+	  Installs the device's open U-Boot TPL+SPL (<=512 KiB) as images/zrt-spl.bin.
 	  The SPL is proprietary and supplied by the builder.
 
 config BR2_PACKAGE_THINGINO_ZRT_SPL_FILE

@@ -1,0 +1,53 @@
+--- a/arch/mips/xburst/soc-t23/chip-t23/isvp/common/Makefile
++++ b/arch/mips/xburst/soc-t23/chip-t23/isvp/common/Makefile
+@@ -10,5 +10,5 @@
+ obj-$(CONFIG_I2C0_V12_JZ)		+= i2c_bus.o
+ obj-$(CONFIG_I2C1_V12_JZ)		+= i2c_bus.o
+ obj-$(CONFIG_I2C2_V12_JZ)       += i2c_bus.o
+-obj-$(CONFIG_MTD_JZ_SFC_NOR)	+= spi_bus.o
++obj-y				+= spi_bus.o
+ obj-$(CONFIG_JZ_SPI_SPISLV_LOOPTEST)	+= spi_bus.o
+--- a/arch/mips/xburst/soc-t23/common/platform.c
++++ b/arch/mips/xburst/soc-t23/common/platform.c
+@@ -146,7 +146,7 @@
+ 	SSISLV_PORTB,
+ #endif
+ 
+-#ifdef CONFIG_MTD_JZ_SFC
++#if defined(CONFIG_MTD_JZ_SFC) || defined(CONFIG_MTD_JZ_SFC_MODULE)
+ #ifdef CONFIG_SPI_QUAD
+ 	SFC_PORTA_QUAD,
+ #else
+@@ -959,7 +959,7 @@
+ #endif
+ 
+ 
+-#ifdef CONFIG_MTD_JZ_SFC
++#if defined(CONFIG_MTD_JZ_SFC) || defined(CONFIG_MTD_JZ_SFC_MODULE)
+ static struct resource jz_sfc_resources[] = {
+ 	[0] = {
+ 		.flags = IORESOURCE_MEM,
+--- a/arch/mips/xburst/soc-t23/chip-t23/isvp/common/board_base.h
++++ b/arch/mips/xburst/soc-t23/chip-t23/isvp/common/board_base.h
+@@ -72,7 +72,7 @@
+ extern struct platform_device jz_mii_bus;
+ extern struct platform_device jz_mac_device;
+ #endif
+-#ifdef CONFIG_MTD_JZ_SFC
++#if defined(CONFIG_MTD_JZ_SFC) || defined(CONFIG_MTD_JZ_SFC_MODULE)
+ extern struct platform_device jz_sfc_device;
+ extern struct jz_sfc_info sfc_info_cfg;
+ #endif
+--- a/arch/mips/xburst/soc-t23/chip-t23/isvp/common/board_base.c
++++ b/arch/mips/xburst/soc-t23/chip-t23/isvp/common/board_base.c
+@@ -157,8 +157,8 @@
+ 	DEF_DEVICE(&jz_adc_device, 0, 0),
+ #endif
+ 
+-#ifdef CONFIG_MTD_JZ_SFC
+-#ifdef  CONFIG_MTD_JZ_SFC_NOR
++#if defined(CONFIG_MTD_JZ_SFC) || defined(CONFIG_MTD_JZ_SFC_MODULE)
++#if defined(CONFIG_MTD_JZ_SFC_NOR) || defined(CONFIG_MTD_JZ_SFC_NOR_MODULE)
+ 	DEF_DEVICE(&jz_sfc_device,&sfc_info_cfg, sizeof(struct jz_sfc_info)),
+ #else
+ 	DEF_DEVICE(&jz_sfc_device, 0, 0),

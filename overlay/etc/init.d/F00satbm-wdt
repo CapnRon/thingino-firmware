@@ -1,8 +1,8 @@
 #!/bin/sh
-# F00atbm-wdt -- disable the ATBM6461 MCU watchdog before the early camera/SD
-# work and the (slow) rcS startup.  Runs as an F-script, ahead of F00mmc /
-# F00raptor / F00storage and F02failsafe, so the ~13 s MCU watchdog cannot
-# reset the SoC while rvd/rmr and certificate generation are still running.
+# F00satbm-wdt -- disable the ATBM6461 MCU watchdog after the fast camera
+# start (rvd/rmr) but before F00storage/F02failsafe and the slow rcS, so the
+# ~13 s MCU watchdog cannot reset the SoC while certificates/network start.
+# Named after F00record so the 0.5 s ATBM init no longer delays rvd/rmr.
 
 start() {
 	KVER=$(uname -r)

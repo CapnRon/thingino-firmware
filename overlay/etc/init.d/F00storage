@@ -11,6 +11,42 @@ log() {
 	echo "f00storage: $*" >> "$LOG"
 }
 
+try_mount() {
+	for dev in /dev/mmcblk0p1 /dev/mmcblk1p1; do
+		[ -b "$dev" ] || continue
+		for fstype in exfat vfat; do
+			if mount -t "$fstype" -o rw,noatime "$dev" "$MNT" 2>/dev/null; then
+				log "mounted $dev ($fstype) at $MNT"
+				return 0
+			fi
+		done
+	done
+	return 1
+}
+
+migrate() {
+	mkdir -p "$MNT/raptor"
+	# Move the pre-SD RAM segment onto the card, then continue on SD.
+	if pidof rmr >/dev/null 2>&1; then
+		killall rmr 2>/dev/null || true
+		j=0
+		while pidof rmr >/dev/null 2>&1 && [ "$j" -lt 30 ]; do
+			sleep 0.1
+			j=$((j + 1))
+		done
+		pidof rmr >/dev/null 2>&1 && killall -9 rmr 2>/dev/null || true
+		if [ -d /dev/shm/raptor ]; then
+			cp -a /dev/shm/raptor/. "$MNT/raptor/" 2>/dev/null || true
+			sync
+		fi
+		log "RAM segment migrated"
+	fi
+	if ! pidof rmr >/dev/null 2>&1; then
+		TZ=UTC start-stop-daemon -S -b -x /usr/bin/rmr -- -c "$CONF"
+		log "rmr SD started"
+	fi
+}
+
 start() {
 	mkdir -p "$MNT"
 
@@ -19,48 +55,33 @@ start() {
 		if grep -q " $MNT " /proc/mounts; then
 			break
 		fi
-		for dev in /dev/mmcblk0p1 /dev/mmcblk1p1; do
-			[ -b "$dev" ] || continue
-			for fstype in exfat vfat; do
-				if mount -t "$fstype" -o rw,noatime "$dev" "$MNT"; then
-					log "mounted $dev ($fstype) at $MNT"
-					break 2
-				fi
-			done
-		done
+		try_mount
 		usleep 100000
 		i=$((i + 1))
 	done
 
-	if ! grep -q " $MNT " /proc/mounts; then
-		log "no SD card"
+	if grep -q " $MNT " /proc/mounts; then
+		migrate
 		return 0
 	fi
 
-	mkdir -p "$MNT/raptor"
-
-	# Move the pre-SD RAM segment onto the card, then continue on SD.
-	if pidof rmr >/dev/null 2>&1; then
-		killall rmr 2>/dev/null || true
-		i=0
-		while pidof rmr >/dev/null 2>&1 && [ "$i" -lt 30 ]; do
-			sleep 0.1
-			i=$((i + 1))
+	# The card can be detected long after rcF (jzmmc/card init or a card
+	# inserted later). Watch for it and migrate the RAM MP4s then.
+	log "no SD card; migration watcher started"
+	(
+		k=0
+		while [ "$k" -lt 600 ]; do
+			if grep -q " $MNT " /proc/mounts; then
+				log "SD appeared; migrating RAM"
+				migrate
+				exit 0
+			fi
+			try_mount
+			sleep 1
+			k=$((k + 1))
 		done
-		if pidof rmr >/dev/null 2>&1; then
-			killall -9 rmr 2>/dev/null || true
-		fi
-		if [ -d /dev/shm/raptor ]; then
-			cp -a /dev/shm/raptor/. "$MNT/raptor/" 2>/dev/null || true
-			sync
-		fi
-		log "RAM segment migrated"
-	fi
-
-	if ! pidof rmr >/dev/null 2>&1; then
-		TZ=UTC start-stop-daemon -S -b -x /usr/bin/rmr -- -c "$CONF"
-		log "rmr SD started"
-	fi
+		log "SD never appeared"
+	) &
 }
 
 case "$1" in
